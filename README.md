@@ -1,4 +1,16 @@
-# A Simple and Fast Implementation of Faster R-CNN
+# Faster R-CNN, annotated
+
+This repository is BBuf's source-reading edition of [chenyuntc/simple-faster-rcnn-pytorch](https://github.com/chenyuntc/simple-faster-rcnn-pytorch). The detector implementation and the performance numbers below come from chenyuntc's project. BBuf's annotations explain how data and gradients move through the detector.
+
+## Read one training step
+
+1. Open [the annotated VGG16 backbone and RoI head](model/faster_rcnn_vgg16.py). Follow `decom_vgg16` into `FasterRCNNVGG16` to see how the feature extractor and classifier are split.
+2. Follow the feature map into [the region proposal network](model/region_proposal_network.py). Locate the anchor scores, location offsets and proposal creation.
+3. In [the trainer](trainer.py), follow the sampled proposals and targets into the RPN and RoI losses. The [local demo notebook](demo.ipynb) shows the inference side.
+
+## Upstream implementation guide
+
+The historical instructions, model comparisons and illustrations below are reproduced from [chenyuntc's README at the matching revision](https://github.com/chenyuntc/simple-faster-rcnn-pytorch/blob/f9e00e28292b05d68fa0beb6f821b3e08dc7a3c1/README.MD). First-person statements in this guide refer to the upstream author. See [troubleshooting](#troubleshooting) for the original environment notes.
 
 ## 1. Introduction
 
@@ -18,7 +30,9 @@ And it has the following features:
 - It's memory-efficient (about 3GB for vgg16)
 
 
-![img](imgs/faster-speed.jpg)
+![Upstream runtime comparison screenshot](imgs/faster-speed.jpg)
+
+*Runtime screenshot from chenyuntc’s original Faster R-CNN guide.*
 
 
 
@@ -45,7 +59,7 @@ VGG16 train on `trainval` and test on `test` split.
 |                 This[1]                  | TITAN Xp | 14-15 fps |   6 fps    |
 | [pytorch-faster-rcnn](https://github.com/ruotianluo/pytorch-faster-rcnn) | TITAN Xp | 15-17fps  |    6fps    |
 
-[1]: make sure you install cupy correctly and only one program run on the GPU. The training speed is sensitive to your gpu status. see [troubleshooting](troubleshooting) for more info. Morever it's slow in the start of the program -- it need time to warm up.
+[1]: make sure you install cupy correctly and only one program run on the GPU. The training speed is sensitive to your gpu status. see [troubleshooting](#troubleshooting) for more info. Morever it's slow in the start of the program -- it need time to warm up.
 
 It could be faster by removing visualization, logging, averaging loss etc.
 ## 3. Install dependencies
@@ -78,7 +92,7 @@ nohup python -m visdom.server &
 Download pretrained model from [Google Drive](https://drive.google.com/open?id=1cQ27LIn-Rig4-Uayzy_gH5-cW-NRGVzY) or [Baidu Netdisk( passwd: scxn)](https://pan.baidu.com/s/1o87RuXW)
 
 
-See [demo.ipynb](https://github.com/chenyuntc/simple-faster-rcnn-pytorch/blob/master/demo.ipynb) for more detail.
+See [demo.ipynb](demo.ipynb) for more detail.
 
 ## 5. Train
 
@@ -156,7 +170,9 @@ Some Key arguments:
 
 you may open browser, visit `http://<ip>:8097` and see the visualization of training procedure as below:
 
-![visdom](imgs/visdom-fasterrcnn.png)
+![Upstream Visdom training dashboard](imgs/visdom-fasterrcnn.png)
+
+*Training dashboard from the upstream guide.*
 
 ## Troubleshooting
 
@@ -194,4 +210,6 @@ If you encounter any problem, feel free to open an issue, but too busy lately.
 Correct me if anything is wrong or unclear.
 
 model structure
-![img](imgs/model_all.png)
+![Upstream Faster R-CNN model diagram](imgs/model_all.png)
+
+*Architecture diagram from the upstream guide.*
