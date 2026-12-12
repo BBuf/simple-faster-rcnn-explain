@@ -30,13 +30,13 @@ class RegionProposalNetwork(nn.Module):
 
     def forward(self, x, img_size, scale=1.):
        # x的尺寸为(batch_size，512,H/16,W/16），其中H，W分别为原图的高和宽
-        # x为feature map，n为batch_size,此版本代码为1. hh，ww即为宽高
+        # x为feature map，n为batch_size,此版本代码为1. hh，ww即为高宽
         n, _, hh, ww = x.shape
         # 在9个base_anchor基础上生成hh*ww*9个anchor，对应到原图坐标
         # feat_stride=16 ，因为是经4次pool后提到的特征，故feature map较
         # 原图缩小了16倍
         anchor = _enumerate_shifted_anchor(
-            np.array(self.anchor_base),/
+            np.array(self.anchor_base),
             self.feat_stride, hh, ww)
         
         # （hh * ww * 9）/hh*ww = 9 
@@ -103,9 +103,6 @@ def _enumerate_shifted_anchor(anchor_base, feat_stride, height, width):
     # reshape to (K*A, 4) shifted anchors
     # return (K*A, 4)
 
-    # !TODO: add support for torch.CudaTensor
-    # xp = cuda.get_array_module(anchor_base)
-    # it seems that it can't be boosed using GPU
     import numpy as xp
     # 纵向偏移量（0，16，32，...）
     shift_y = xp.arange(0, height * feat_stride, feat_stride)
@@ -132,8 +129,6 @@ def _enumerate_shifted_anchor(anchor_base, feat_stride, height, width):
     # 上往下捋一遍，所有的anchor就都出来了！一共K个特征点，每一个有A(9)个
     # 基本的anchor，所以最后reshape((K*A),4)的形式，也就得到了最后的所有
     # 的anchor左下角和右上角坐标.          
-    anchor = anchor.reshape((K * A, 4)).astype(np.float32)
-
     anchor = anchor_base.reshape((1, A, 4)) + \
              shift.reshape((1, K, 4)).transpose((1, 0, 2))
     anchor = anchor.reshape((K * A, 4)).astype(np.float32)
@@ -141,29 +136,14 @@ def _enumerate_shifted_anchor(anchor_base, feat_stride, height, width):
 
 
 def _enumerate_shifted_anchor_torch(anchor_base, feat_stride, height, width):
-    # Enumerate all shifted anchors:
-    #
-    # add A anchors (1, A, 4) to
-    # cell K shifts (K, 1, 4) to get
-    # shift anchors (K, A, 4)
-    # reshape to (K*A, 4) shifted anchors
-    # return (K*A, 4)
-
-    # !TODO: add support for torch.CudaTensor
-    # xp = cuda.get_array_module(anchor_base)
-    import torch as t
-    shift_y = t.arange(0, height * feat_stride, feat_stride)
-    shift_x = t.arange(0, width * feat_stride, feat_stride)
-    shift_x, shift_y = xp.meshgrid(shift_x, shift_y)
-    shift = xp.stack((shift_y.ravel(), shift_x.ravel(),
-                      shift_y.ravel(), shift_x.ravel()), axis=1)
-
-    A = anchor_base.shape[0]
-    K = shift.shape[0]
-    anchor = anchor_base.reshape((1, A, 4)) + \
-             shift.reshape((1, K, 4)).transpose((1, 0, 2))
-    anchor = anchor.reshape((K * A, 4)).astype(np.float32)
-    return anchor
+    """Torch equivalent of the row-major NumPy anchor grid."""
+    base = t.as_tensor(anchor_base, dtype=t.float32)
+    y = t.arange(height, device=base.device, dtype=base.dtype) * feat_stride
+    x = t.arange(width, device=base.device, dtype=base.dtype) * feat_stride
+    y = y[:, None].expand(height, width)
+    x = x[None, :].expand(height, width)
+    shifts = t.stack((y, x, y, x), dim=-1).reshape(-1, 1, 4)
+    return (base.reshape(1, -1, 4) + shifts).reshape(-1, 4)
 
 
 def normal_init(m, mean, stddev, truncated=False):

@@ -3,7 +3,7 @@ torchvision
 scikit-image
 tqdm
 fire
-pprint
+six
 matplotlib
 ipdb
 cython

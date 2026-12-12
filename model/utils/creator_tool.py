@@ -1,8 +1,6 @@
 import numpy as np
-import cupy as cp
 
 from model.utils.bbox_tools import bbox2loc, bbox_iou, loc2bbox
-from model.utils.nms import non_maximum_suppression
 
 # 下面是ProposalTargetCreator代码：ProposalCreator产生2000个ROIS，
 # 但是这些ROIS并不都用于训练，经过本ProposalTargetCreator的筛选产生
@@ -208,6 +206,20 @@ def _get_inside_index(anchor, H, W):
     )[0]
     return index_inside
 
+def _numpy_nms(roi, threshold):
+    """Small CPU reference. ProposalCreator has already sorted by score."""
+    remaining = np.arange(len(roi))
+    kept = []
+    while remaining.size:
+        current = remaining[0]
+        kept.append(current)
+        rest = remaining[1:]
+        overlaps = bbox_iou(roi[current:current + 1], roi[rest])[0]
+        # The CuPy kernel suppresses an overlap equal to the threshold too.
+        remaining = rest[overlaps < threshold]
+    return np.asarray(kept, dtype=np.int32)
+
+
 # 下面是ProposalCreator的代码： 这部分的操作不需要进行反向传播
 # 因此可以利用numpy/tensor实现
 class ProposalCreator:
@@ -222,8 +234,12 @@ class ProposalCreator:
                  n_train_post_nms=2000,
                  n_test_pre_nms=6000,
                  n_test_post_nms=300,
-                 min_size=16
+                 min_size=16,
+                 nms_backend='cupy'
                  ):
+        if nms_backend not in ('cupy', 'numpy'):
+            raise ValueError('nms_backend must be cupy or numpy')
+        self.nms_backend = nms_backend
         self.parent_model = parent_model
         self.nms_thresh = nms_thresh
         self.n_train_pre_nms = n_train_pre_nms
@@ -278,14 +294,17 @@ class ProposalCreator:
         # Apply nms (e.g. threshold = 0.7).
         # Take after_nms_topN (e.g. 300).
 
-        # unNOTE: somthing is wrong here!
-        # TODO: remove cuda.to_gpu
         # #（具体需要看NMS的原理以及输入参数的作用）调用非极大值抑制函数，
         # 将重复的抑制掉，就可以将筛选后ROIS进行返回。经过NMS处理后Train
         # 数据集得到2000个框，Test数据集得到300个框
-        keep = non_maximum_suppression(
-            cp.ascontiguousarray(cp.asarray(roi)),
-            thresh=self.nms_thresh)
+        if self.nms_backend == 'numpy':
+            keep = _numpy_nms(roi, self.nms_thresh)
+        else:
+            import cupy as cp
+            from model.utils.nms import non_maximum_suppression
+            keep = non_maximum_suppression(
+                cp.ascontiguousarray(cp.asarray(roi)),
+                thresh=self.nms_thresh)
         if n_post_nms > 0:
             keep = keep[:n_post_nms]
         # 取出最终的2000或300个rois
