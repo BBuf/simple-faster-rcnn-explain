@@ -8,6 +8,29 @@ This repository is BBuf's source-reading edition of [chenyuntc/simple-faster-rcn
 2. Follow the feature map into [the region proposal network](model/region_proposal_network.py). Locate the anchor scores, location offsets and proposal creation.
 3. In [the trainer](trainer.py), follow the sampled proposals and targets into the RPN and RoI losses. The [local demo notebook](demo.ipynb) shows the inference side.
 
+## Trace the proposal network on CPU
+
+Use a fresh Python 3.12 environment for this exercise. The [five tests](tests/test_rpn_cpu.py) need PyTorch, NumPy and six. They build small feature maps directly, so they can run without VGG weights, VOC images, torchvision or CuPy.
+
+```sh
+python -m pip install numpy six
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu  # Linux CPU
+python -m unittest discover -s tests -v
+```
+
+On macOS the regular `python -m pip install torch` wheel works. The local CPU run used PyTorch 2.15.0 and NumPy 2.5.5.
+
+**Follow one feature map.** A 2 × 3 grid at stride 16 has six cells. The default nine anchor shapes produce 54 boxes. The forward test narrows this to one 16 × 16 square per cell and sets every location delta to zero. The center weight in the first convolution passes positive values through. The foreground logit follows that value while the background logit stays zero.
+
+| Input values in row order | Two highest scoring cells | Proposals as (ymin, xmin, ymax, xmax) |
+| --- | --- | --- |
+| 1, 2, 3, 4, 5, 6 | 5, 4 | (16, 32, 32, 48), (16, 16, 32, 32) |
+| 6, 5, 4, 3, 2, 1 | 0, 1 | (0, 0, 16, 16), (0, 16, 16, 32) |
+
+Both maps run together. The proposal batch indices must be `[0, 0, 1, 1]`. A separate case clips a 16-pixel box to 15 pixels tall and checks that the minimum-size filter removes it. Another checks suppression exactly at the IoU threshold.
+
+The tests select `proposal_creator_params={"nms_backend": "numpy"}` for the [proposal stage](model/utils/creator_tool.py). This small reference follows score order and keeps only candidates below the overlap threshold. The default remains CuPy. The complete detector, RoI pooling and training still use the historical GPU dependencies below. For the original [notebook](demo.ipynb), replace the author's absolute checkpoint paths with local weights.
+
 ## Upstream implementation guide
 
 The historical instructions, model comparisons and illustrations below are reproduced from [chenyuntc's README at the matching revision](https://github.com/chenyuntc/simple-faster-rcnn-pytorch/blob/f9e00e28292b05d68fa0beb6f821b3e08dc7a3c1/README.MD). First-person statements in this guide refer to the upstream author. See [troubleshooting](#troubleshooting) for the original environment notes.
